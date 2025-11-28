@@ -308,14 +308,19 @@ function toggleEdit(sectionId) {
 
 // Enable editing for different section types
 function enableSectionEditing(sectionId, element) {
+    // Handle 'About Me' description (using 'about-description' which is the inner div)
     if (sectionId === 'about-description') {
+        // The original code uses 'about' as the trigger ID in HTML but 'about-description' 
+        // as the editable ID. Assuming 'about-description' is the target.
         const currentHTML = element.innerHTML;
         element.innerHTML = '';
         const textarea = document.createElement('textarea');
         textarea.className = 'edit-textarea';
-        textarea.value = portfolioData.profile.description;
+        // Remove <p> tags for editing ease, re-add them on save (optional but better UX)
+        textarea.value = portfolioData.profile.description.replace(/<p>|<\/p>/g, '').trim(); 
         element.appendChild(textarea);
     } 
+    // Handle training list
     else if (sectionId === 'training-list') {
         const currentHTML = element.innerHTML;
         element.innerHTML = '';
@@ -324,9 +329,13 @@ function enableSectionEditing(sectionId, element) {
         textarea.value = portfolioData.training.join('\n');
         element.appendChild(textarea);
     }
+    // Handle education sections
     else if (sectionId.startsWith('education-')) {
         const eduKey = sectionId.replace('education-', '');
         const education = portfolioData.education[eduKey];
+        
+        // Clear element content for editing
+        element.innerHTML = ''; 
         
         let editHTML = `
             <input type="text" class="edit-input" value="${education.title}" placeholder="Institution Name">
@@ -336,10 +345,14 @@ function enableSectionEditing(sectionId, element) {
         `;
         element.innerHTML = editHTML;
     }
+    // Handle experience sections
     else if (sectionId.startsWith('experience-')) {
         const expKey = sectionId.replace('experience-', '');
         const experience = portfolioData.experience[expKey];
         
+        // Clear element content for editing
+        element.innerHTML = ''; 
+
         let editHTML = `
             <input type="text" class="edit-input" value="${experience.title}" placeholder="Organization/Event">
             <input type="text" class="edit-input" value="${experience.date}" placeholder="Date Range">
@@ -354,7 +367,9 @@ function enableSectionEditing(sectionId, element) {
 function saveSectionChanges(sectionId, element) {
     if (sectionId === 'about-description') {
         const textarea = element.querySelector('.edit-textarea');
-        portfolioData.profile.description = textarea.value;
+        // Re-wrap text in <p> tags to maintain layout consistency
+        const paragraphs = textarea.value.split('\n').filter(item => item.trim() !== '');
+        portfolioData.profile.description = paragraphs.map(p => `<p>${p}</p>`).join('');
     }
     else if (sectionId === 'training-list') {
         const textarea = element.querySelector('.edit-textarea');
@@ -405,7 +420,7 @@ function deleteProject(projectId) {
     }
 }
 
-// Add new project
+// Add new project handler (FIXED to use Data URL)
 document.getElementById('project-form').addEventListener('submit', function(e) {
     e.preventDefault();
     
@@ -414,7 +429,7 @@ document.getElementById('project-form').addEventListener('submit', function(e) {
     const technologies = document.getElementById('project-technologies').value.split(',').map(tech => tech.trim());
     const role = document.getElementById('project-role').value;
     const linksInput = document.getElementById('project-links').value;
-    const imageFile = document.getElementById('project-image').files[0];
+    const imageFile = document.getElementById('project-image').files[0]; // Get the file object
     
     // Process links
     const links = [];
@@ -427,31 +442,41 @@ document.getElementById('project-form').addEventListener('submit', function(e) {
             }
         });
     }
-    
-    // Handle image
-    let imageURL = 'https://via.placeholder.com/350x200/2d3748/ffffff?text=New+Project';
-    if (imageFile) {
-        imageURL = URL.createObjectURL(imageFile);
-    }
-    
-    // Add new project
-    const newProject = {
-        id: portfolioData.projects.length > 0 ? Math.max(...portfolioData.projects.map(p => p.id)) + 1 : 1,
-        title,
-        description,
-        technologies,
-        role,
-        image: imageURL,
-        links
+
+    // Function to finalize project addition
+    const processProject = (imageURL) => {
+        // Add new project
+        const newProject = {
+            id: portfolioData.projects.length > 0 ? Math.max(...portfolioData.projects.map(p => p.id)) + 1 : 1,
+            title,
+            description,
+            technologies,
+            role,
+            image: imageURL, // Use the Data URL or Placeholder URL
+            links
+        };
+        
+        portfolioData.projects.push(newProject);
+        savePortfolioData();
+        loadProjects();
+        closeAddProjectModal();
+        
+        // Show success message
+        showNotification('Project added successfully!', 'success');
     };
-    
-    portfolioData.projects.push(newProject);
-    savePortfolioData();
-    loadProjects();
-    closeAddProjectModal();
-    
-    // Show success message
-    showNotification('Project added successfully!', 'success');
+
+    // Handle image conversion to Data URL (asynchronous)
+    if (imageFile) {
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            processProject(event.target.result); // Pass Data URL
+        };
+        reader.readAsDataURL(imageFile);
+    } else {
+        // Use default placeholder if no file is uploaded
+        const defaultImageURL = 'https://via.placeholder.com/350x200/2d3748/ffffff?text=New+Project';
+        processProject(defaultImageURL);
+    }
 });
 
 // Profile image upload
@@ -469,7 +494,7 @@ document.getElementById('image-upload').addEventListener('change', function(e) {
     }
 });
 
-// Contact info editing (simplified - would need more complex implementation for individual field editing)
+// Contact info editing (Note: Not implemented for individual fields in this script)
 
 // Admin functions
 function exportData() {
@@ -481,6 +506,8 @@ function exportData() {
     link.download = 'portfolio-data.json';
     link.click();
     showNotification('Data exported successfully!', 'success');
+    // Clean up the temporary URL
+    URL.revokeObjectURL(url);
 }
 
 function resetData() {
@@ -565,7 +592,7 @@ document.querySelectorAll('a[href^="#"]').forEach(anchor => {
 document.addEventListener('DOMContentLoaded', function() {
     initializePortfolioData();
     
-    // Add notification styles
+    // Add notification styles (for the keyframe animation)
     const style = document.createElement('style');
     style.textContent = `
         @keyframes slideIn {
@@ -586,6 +613,22 @@ document.addEventListener('DOMContentLoaded', function() {
             align-items: center;
             justify-content: center;
         }
+        /* Fix for about section edit button targeting the wrong ID */
+        .editable[id="about-description"] + .contact-info + .btn-edit[onclick="toggleEdit('about')"] {
+             /* Target the button below the contact info */
+             display: none; /* Hide default edit button in about section for now, as it's not implemented to edit all contact info */
+        }
+        .edit-mode .btn-edit[onclick="toggleEdit('about-description')"] {
+            display: inline-block; /* Only show the one for description */
+        }
     `;
     document.head.appendChild(style);
+    
+    // Quick fix: Change the toggleEdit call for the main About description button
+    // The original HTML calls toggleEdit('about'), but the editable div ID is 'about-description'
+    // This is a correction for the specific button in the HTML (line 104 in index.html)
+    const aboutEditButton = document.querySelector('#about .about-text .btn-edit');
+    if (aboutEditButton) {
+        aboutEditButton.setAttribute('onclick', "toggleEdit('about-description')");
+    }
 });
